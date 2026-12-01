@@ -5,3 +5,11 @@ fusion-workbench/
 fusion.json
 .claude/
 .DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Conformance targets of this machine: never committed
+tests/conformance.local
+.claude/settings.local.json
