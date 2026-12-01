@@ -1,12 +1,7 @@
 /tmp
 
-# fusion: machine-local workbench state (never travels)
-fusion-workbench/.session-marker
-fusion-workbench/.cadence-anchors
-fusion-workbench/.check-stamps
-fusion-workbench/.commit-lock
-fusion-workbench/.checkout-id
-fusion-workbench/monitor
-fusion-workbench/.guard-state/
-fusion-workbench/.json-state/
+# Local working files: never part of the public plugin
+fusion-workbench/
+fusion.json
+.claude/
 .DS_Store

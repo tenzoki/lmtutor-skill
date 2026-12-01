@@ -1,9 +1,0 @@
-{
-  "schema": "fusion.workbench/v1",
-  "id": "b7e6672d-f726-41a3-b6c7-493011252da6",
-  "required_features": [
-    "json-control-v1"
-  ],
-  "migration": null,
-  "extensions": {}
-}
