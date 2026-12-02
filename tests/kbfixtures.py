@@ -413,6 +413,20 @@ def _clean_update(files):
               "It starts when sugar is heated well above its melting point.", ["well above the melting point"]))
 
 
+def _mc_to_open(files):
+    # The same id moves from multiple choice to open, with the old correct
+    # option as its prompt: the anchor text is equal, the kind is not.
+    con = _concept(files, "vinegar")
+    q = con["questions"].pop(0)
+    con["open_questions"].append(_open(q["id"], q["options"][0]["text"],
+                                       "Vinegar owes its sour taste to acetic acid.", ["acetic acid"]))
+    _add_question_q2(files)  # the header asks for one multiple-choice question per concept
+
+
+def _license_in_root(files):
+    files["LICENSE"] = b"Invented licence text.\n"
+
+
 def _symlink_to_directory(files):
     files["topics/sub"] = Dir()  # holds no .json file, so no notice
     files["topics/linked.json"] = Symlink("sub")
@@ -539,12 +553,28 @@ CASES = [
     Case("notice-hidden-json", _extra_file("topics/.hidden.json"), strict=expect(notices=1)),
     Case("notice-subdirectory", _extra_file("topics/archive/old.json"), strict=expect(notices=1)),
     Case("notice-stray-root-file", _extra_file("notes.md", b"working notes\n"), strict=expect(notices=1)),
+    # The "._" companions macOS writes on foreign volumes are skipped by
+    # lmtutor as expected (load.go topicFiles): no notice, in either place.
+    Case("appledouble-companions", lambda files: files.update({
+        "topics/._acids-and-bases.json": b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X",
+        "._collection.json": b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X"}), strict=expect()),
     # -previous: id stability against an earlier copy
     Case("previous-header-id-changed", _set((HEADER, "id"), "kitchen-chem"), strict=expect(id="kitchen-chem"),
          previous=None, id_stability=(1, 0, 0)),
     Case("previous-question-removed", None, strict=expect(), previous=_add_question_q2, id_stability=(0, 0, 1)),
     Case("previous-correct-text-changed", _change_correct_text, strict=expect(), previous=None, id_stability=(0, 1, 0)),
     Case("previous-clean-update", _clean_update, strict=expect(open_questions=5), previous=None, id_stability=(0, 0, 0)),
+    # A switch between multiple choice and open under one id is reuse.
+    Case("previous-mc-to-open", _mc_to_open, strict=expect(open_questions=5), previous=None,
+         id_stability=(0, 1, 0)),
+    # Both headerless: the earlier copy lies at another path, so its derived
+    # id differs and says nothing; the header id is not compared.
+    Case("previous-headerless", _headerless, strict=expect(id=headerless_id), previous=_headerless,
+         id_stability=(0, 0, 0)),
+    # A file the owner keeps in the root, there before the update and after:
+    # a notice, but the verdict passes and the ids are stable.
+    Case("previous-root-license", _license_in_root, strict=expect(notices=1), previous=_license_in_root,
+         id_stability=(0, 0, 0)),
 ]
 
 

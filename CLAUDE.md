@@ -15,6 +15,7 @@ Every change touches the validator, the format reference, a skill or a test, and
 4. **English ships.** Skills, references, README and script messages are English.
 5. **One-line commands.** Shell commands in docs and skills are written on one line, without backslash continuations.
 6. **Versions move together.** The version in `.claude-plugin/plugin.json` and in the marketplace entry change in the same release.
+7. **Narrow pre-approval.** The skills read untrusted sources, so their `allowed-tools` pre-approve no interpreter and no tool that runs code or writes anywhere: Python only as the two bundled scripts (`kbcheck.py`, `kbwork.py`), each rule in the quoted and the unquoted spelling of the command, and no `pandoc`. A file operation a skill needs goes into `scripts/kbwork.py`, not into a broader rule. `tests/test_skills.py` checks it.
 
 ## Commands
 

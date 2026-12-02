@@ -45,7 +45,8 @@ class KbcheckCases(unittest.TestCase):
                 got = {key: frame.get(key) for key in want if key != "exit"}
                 got["exit"] = code
                 self.assertEqual(got, want, "%s, %s mode\n%s%s" % (case.name, mode, out, err))
-                passed = want["errors"] == 0 and want["warnings"] == 0 and want["notices"] == 0
+                # Notices are advice: they never fail the verdict.
+                passed = want["errors"] == 0 and want["warnings"] == 0
                 self.assertEqual(frame["lines"].get("verdict"), "pass" if passed else "fail", out)
                 self.assertTrue(out.rstrip("\n").splitlines()[-1].startswith("verdict: "), out)
                 if want["errors"] == 0:

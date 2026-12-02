@@ -17,11 +17,12 @@ The conventions here are adapted, in this repository's own words, from the autho
 | `kb-work/concepts.tsv` | Tab-separated. First line holds the column names `topic_id`, `topic_title`, `concept_id`, `term`, `source`, `note`, then one line per concept |
 | `kb-work/evidence/<topic-id>.md` | The evidence for every statement of one topic file (section "Evidence") |
 | `kb-work/gaps.md` | What you did not write for lack of a source, what you could not read, every contradiction between sources |
-| `kb-work/snapshots/<YYMMDD-HHMM>/kb/` | Copies of `kb/` taken before a change (update only) |
+| `kb-work/snapshots/<YYMMDD-HHMM>/kb/` | Copies of `kb/` taken before a change (update only), written by `scripts/kbwork.py snapshot` |
+| `kb-work/ids.tsv` | The id registry: every question id the knowledge base ever carried, with the content it stood for, and the header id. Written only by `scripts/kbwork.py register`, never by hand; rows are never removed |
 
 ## Source intake
 
-- **Files.** Read every file you were given with the Read tool, completely. Read covers plain text, Markdown and PDF. For `.docx`, `.pptx` and `.rtf` try `textutil -convert txt -stdout "<file>"` (macOS) or, if `command -v pandoc` finds it, `pandoc -t plain "<file>"`. A file you cannot read as text goes into `kb-work/gaps.md` as unreadable, and nothing from it enters the knowledge base.
+- **Files.** Read every file you were given with the Read tool, completely. Read covers plain text, Markdown and PDF. For `.docx`, `.pptx` and `.rtf` try `textutil -convert txt -stdout "<file>"` (macOS) or, if `command -v pandoc` finds it, `pandoc -t plain "<file>"`. `pandoc` is not pre-approved, because its options can write files and run filters: Claude Code asks before it runs, and in a run nobody can answer the file counts as unreadable. A file you cannot read as text goes into `kb-work/gaps.md` as unreadable, and nothing from it enters the knowledge base.
 - **URLs.** Fetch each URL with WebFetch. Record the date you fetched it (`date +%Y-%m-%d`) in `kb-work/sources.md`; that date is the source's `accessed`. A source gets an `accessed` date only if you opened it in this run.
 - **Folders.** List a folder recursively. If it holds more than 30 files, show the list to the user before reading and ask which to use, when someone can answer.
 - **Excluded material.** A file is no source when it is a superseded draft, an internal note, an earlier machine-written summary, marked as unverified, or something the learners may not see or cannot get. Write it into `kb-work/sources.md` as excluded, with the reason. Cite nothing from it and write nothing that only it says, even where it agrees with a good source.
@@ -92,7 +93,7 @@ The format reference explains why ids matter (section "Learner progress and id s
 
 - **Header `id`.** Kebab-case, derived from the subject, chosen once and never changed: `kitchen-chemistry`, not `kb1` and not a date.
 - **Concept ids.** Kebab-case from the term: term "Baking soda" gives `baking-soda`.
-- **Question ids.** `<concept-id>-q<n>` for multiple choice, `<concept-id>-o<n>` for open questions, numbered from 1. A new question takes the next number that no version of the concept has ever used.
+- **Question ids.** `<concept-id>-q<n>` for multiple choice, `<concept-id>-o<n>` for open questions, numbered from 1. A new question takes the next number that no version of the concept has ever used. `kb-work/ids.tsv` lists every id of every earlier version, retired ones included; `kb/` lists only the current ones, so look the number up in the registry.
 - **Never reuse an id.** A question whose correct option text or open prompt changes is a new question: it gets a new id, and the old id is retired for good. Replacing a wrong option, correcting the stem's typo or completing a reference answer keeps the id.
 - **Moving a concept** to another topic file keeps its id and the ids of its questions.
 

@@ -2,7 +2,7 @@
 name: create-kb
 description: Create a new lmtutor knowledge base in ./kb from named sources (files, folders, URLs). Writes concepts, multiple-choice and open questions with a quoted source passage behind every statement, keeps the evidence in ./kb-work, and does not report success until the bundled validator (a mirror of lmtutor check -strict) passes. Use when the user wants a new lmtutor knowledge base, question set or glossary built from documents.
 argument-hint: "[--id <id>] [--title <title>] [--language <code>] <sources: files, folders, URLs>"
-allowed-tools: [Read, Write, Edit, Glob, Grep, WebFetch, "Bash(python3:*)", "Bash(command -v lmtutor)", "Bash(command -v pandoc)", "Bash(lmtutor check:*)", "Bash(date:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(pwd)", "Bash(textutil:*)", "Bash(pandoc:*)"]
+allowed-tools: [Read, Write, Edit, Glob, Grep, WebFetch, "Bash(python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py\" *)", "Bash(python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py *)", "Bash(python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/kbwork.py\" *)", "Bash(python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/kbwork.py *)", "Bash(command -v lmtutor)", "Bash(command -v pandoc)", "Bash(lmtutor check:*)", "Bash(date:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(pwd)", "Bash(textutil -convert txt -stdout:*)"]
 ---
 
 # /lmtutor:create-kb
@@ -90,9 +90,11 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py" -strict -layout "<cwd>/kb"
 ```
 
 - If `python3` is not found, stop and tell the user to install Python 3 (on macOS: `xcode-select --install`). Never report success without a run of the validator.
-- Read every `ERROR:`, `WARNING:` and `NOTICE:` line, fix the cause in the files, and run again. Repeat until the last line is `verdict: pass`.
-- A `NOTICE:` names a file that lmtutor would silently ignore or that does not belong in `kb/` (a work file, a misnamed topic file). Move it to `kb-work/` or rename it; do not delete a file you did not write.
+- Read every `ERROR:`, `WARNING:` and `NOTICE:` line, fix the cause in the files, and run again. Repeat until the last line is `verdict: pass` and the output holds `notices: 0`.
+- A `NOTICE:` names a file that lmtutor would silently ignore or that does not belong in `kb/` (a work file, a misnamed topic file). `kb/` was empty at step 1, so every such file is yours: rewrite it under the right name or into `kb-work/` with the Write tool. Notices do not fail the verdict, but a new knowledge base has none.
 - Never report success while the last line is `verdict: fail`.
+
+Only Python runs of the two bundled scripts are pre-approved. Run them exactly as written in this skill, one command per Bash call, and write no other Python.
 
 ## 8. Optional cross-check with lmtutor
 
@@ -106,7 +108,19 @@ and require its line `errors: 0, warnings: 0`. lmtutor's findings are German sen
 
 If `command -v lmtutor` prints nothing, say in the report that the cross-check was not run.
 
-## 9. Report
+## 9. Record the ids
+
+Run:
+
+```
+python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/kbwork.py" register "<cwd>"
+```
+
+It writes `kb-work/ids.tsv`: every question id with the content it stands for, and the header id. `/lmtutor:update-kb` adds to it and checks against it, so that an id is never reused for other content, even after it was removed.
+
+Done when: its last line starts with `register: ` and ends with `in all`.
+
+## 10. Report
 
 Tell the user, in the language of the request:
 
@@ -119,4 +133,4 @@ Tell the user, in the language of the request:
 - the language note of the authoring guide if the content is not German;
 - this sentence: "A clean check says nothing about whether the content is right: please review the entries against the sources before learners use them.";
 - how to open it in lmtutor: start `lmtutor "<cwd>/kb"`, or in the running app use "Ordner wählen …" and pick the `kb` folder, or copy or symlink the folder into `~/lmtutor/` (for example as `~/lmtutor/<id>`) and reload the list;
-- that `kb-work/` holds the evidence and stays out of what ships.
+- that `kb-work/` holds the evidence and the id registry `kb-work/ids.tsv`, and stays out of what ships.

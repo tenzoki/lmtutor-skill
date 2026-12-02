@@ -25,7 +25,7 @@ Or in two steps:
 - Claude Code.
 - `python3`, version 3.8 or later, standard library only. On macOS it comes with the Command Line Tools (`xcode-select --install`).
 - lmtutor is optional. If `lmtutor` is on `PATH`, both commands also run `lmtutor check -strict` on the result.
-- Optional, for `.docx`, `.pptx` and `.rtf` sources: `textutil` (macOS) or `pandoc`.
+- Optional, for `.docx`, `.pptx` and `.rtf` sources: `textutil` (macOS) or `pandoc`. `pandoc` is not pre-approved, so Claude Code asks before it runs.
 
 ## Usage
 
@@ -43,16 +43,16 @@ Run the commands in the folder where the knowledge base should live. The example
 /lmtutor:update-kb add one more multiple-choice question to the concept baking-soda
 ```
 
-`update-kb` snapshots `./kb` before it changes anything, never changes an id on its own, and warns and waits for confirmation before an id change you ask for. A question whose correct answer changes gets a new id, and the old one is retired, so no learner's history is attached to the wrong content.
+`update-kb` snapshots `./kb` before it changes anything, never changes an id on its own, and warns and waits for confirmation before an id change you ask for. A question whose correct answer changes gets a new id, and the old one is retired, so no learner's history is attached to the wrong content. Retired ids stay recorded in `kb-work/ids.tsv`, and a later run that tries to give one of them new content is stopped. Files you keep in `kb/` yourself, such as a `LICENSE`, are left where they are.
 
 ## What lands where
 
 | Folder | Content | Ships to learners |
 |---|---|---|
 | `kb/` | `collection.json` (header) and `topics/<topic-id>.json` (one file per topic) | yes |
-| `kb-work/` | `sources.md` (sources used and excluded), `concepts.tsv` (the concept plan), `evidence/<topic-id>.md` (a verbatim quote for every statement), `gaps.md` (what is missing, unreadable or contradictory), `snapshots/<YYMMDD-HHMM>/kb/` (copies taken by `update-kb`) | no |
+| `kb-work/` | `sources.md` (sources used and excluded), `concepts.tsv` (the concept plan), `evidence/<topic-id>.md` (a verbatim quote for every statement), `gaps.md` (what is missing, unreadable or contradictory), `snapshots/<YYMMDD-HHMM>/kb/` (copies taken by `update-kb`), `ids.tsv` (every id the knowledge base ever carried, so none is reused) | no |
 
-Keep `kb-work/`: it is how you, or a reviewer, check each statement against its source.
+Keep `kb-work/`: it is how you, or a reviewer, check each statement against its source, and `ids.tsv` is how `update-kb` knows the ids of questions removed in earlier runs.
 
 ## Open the knowledge base in lmtutor
 
@@ -68,7 +68,9 @@ Keep `kb-work/`: it is how you, or a reviewer, check each statement against its 
 python3 -I scripts/kbcheck.py -strict -layout path/to/kb
 ```
 
-Beyond lmtutor's own lines it prints `notices: N` for files lmtutor silently ignores (a topic file named `Extra.JSON`, a work file left inside `kb/`), with `-previous <earlier copy>` an id-stability comparison (`ID-CHANGED`, `ID-REUSED`, `ID-REMOVED`), and last `verdict: pass` or `verdict: fail`. The format it checks is described in [`reference/kb-format.md`](reference/kb-format.md); the writing conventions the commands follow are in [`reference/authoring-guide.md`](reference/authoring-guide.md).
+Beyond lmtutor's own lines it prints `notices: N` for files lmtutor silently ignores (a topic file named `Extra.JSON`, a work file left inside `kb/`), with `-previous <earlier copy>` an id-stability comparison (`ID-CHANGED`, `ID-REUSED`, `ID-REMOVED`), with `-registry kb-work/ids.tsv` a comparison against every id the knowledge base ever carried, and last `verdict: pass` or `verdict: fail`. The verdict passes when lmtutor would report no error and no warning; notices are advice and do not fail it.
+
+`scripts/kbwork.py` does the two work-folder steps of the commands: `snapshot <dir>` copies `<dir>/kb` into `<dir>/kb-work/snapshots/`, and `register <dir>` records the ids in `<dir>/kb-work/ids.tsv`. It writes nothing outside `<dir>/kb-work/`, overwrites nothing, and runs only when `<dir>` is the current directory. The commands pre-approve exactly these two scripts and no other Python. The format it checks is described in [`reference/kb-format.md`](reference/kb-format.md); the writing conventions the commands follow are in [`reference/authoring-guide.md`](reference/authoring-guide.md).
 
 ## Limits
 

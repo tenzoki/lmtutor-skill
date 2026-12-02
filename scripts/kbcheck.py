@@ -12,15 +12,17 @@ This file and reference/kb-format.md mirror the same commit and move
 together: moving to a newer lmtutor commit changes both, and the commit hash
 in both, and needs a green conformance run (tests/test_conformance.py).
 
-Usage: python3 -I kbcheck.py [-strict] [-layout] [-previous <dir>] <path>
+Usage: python3 -I kbcheck.py [-strict] [-layout] [-previous <dir>] [-registry <file>] <path>
 
 Output, one item per line: the lmtutor-compatible frame (WARNING:/ERROR:
 lines, the `knowledge base "<id>": ...` summary, `errors: N, warnings: N`,
 and with -layout the three `layout` lines), then this plugin's own lines
 (`notices: N` with NOTICE: lines, the `previous:` and `id-stability:` lines
-with -previous), and last `verdict: pass|fail`. Exit status as lmtutor:
-0 without errors, 1 with errors, 2 for wrong usage. Notices and the
--previous comparison never change the exit status.
+with -previous, the `registry:` and `id-registry:` lines with -registry),
+and last `verdict: pass|fail`. The verdict passes when errors and warnings
+are 0: notices are advice and do not fail it. Exit status as lmtutor:
+0 without errors, 1 with errors, 2 for wrong usage. Notices, -previous and
+-registry never change the exit status.
 
 Python standard library only, Python >= 3.8.
 """
@@ -42,7 +44,7 @@ HEADERLESS_PREFIX = "lokal-"  # resolve.go headerlessPrefix
 MAX_FILE_SIZE = 8 << 20  # load.go MaxFileSize
 INT_MIN, INT_MAX = -(1 << 63), (1 << 63) - 1  # Go int on 64-bit platforms
 
-USAGE = "usage: kbcheck.py [-strict] [-layout] [-previous <dir>] <path>"
+USAGE = "usage: kbcheck.py [-strict] [-layout] [-previous <dir>] [-registry <file>] <path>"
 
 # Go's regexp `$` matches only at the end of the text; Python's `$` also
 # matches before a final newline. Every pattern is therefore used with
@@ -983,10 +985,19 @@ def _scan(directory):
         return []
 
 
+def _expected_companion(name):
+    """Files lmtutor names as expected and skips (load.go topicFiles): the
+    "._" AppleDouble companions macOS writes on foreign volumes, and Finder's
+    .DS_Store. No author writes them, so they are no slip."""
+    return name.startswith("._") or name == ".DS_Store"
+
+
 def notices(info):
-    """Content lmtutor ignores without a word, which is most likely an
-    authoring slip: a topic file it will not read, or a file in the root
-    that ships to learners with the knowledge base."""
+    """Content lmtutor ignores without a word, which may be an authoring
+    slip: a topic file it will not read, or a file in the root that ships to
+    learners with the knowledge base. Advice only: a notice does not fail
+    the verdict, because the same entries can be files the owner keeps
+    there on purpose (a LICENSE, a README)."""
     out = []
     if info.topics_dir == "":
         return out
@@ -994,6 +1005,8 @@ def notices(info):
     for entry in _scan(info.topics_dir):
         name = entry.name
         shown = name if rel == "." else os.path.join(rel, name)
+        if _expected_companion(name):
+            continue
         if entry.is_dir(follow_symlinks=False):
             if _holds_json(entry.path):
                 out.append("%s: subdirectory with .json files; lmtutor does not read subdirectories "
@@ -1009,7 +1022,7 @@ def notices(info):
         first = rel.split(os.sep)[0]
         for entry in _scan(info.root):
             name = entry.name
-            if name in (HEADER_FILE, first, ".DS_Store"):
+            if name in (HEADER_FILE, first) or _expected_companion(name):
                 continue
             if name == "eval" and entry.is_dir():
                 continue
@@ -1045,7 +1058,13 @@ def compare_previous(previous_path, current_path):
                 "(previous: %d errors, current: %d errors)" % (len(prev.errors), len(cur.errors))]
     lines = []
     changed = reused = removed = 0
-    if prev.info.id != cur.info.id:
+    if not prev.info.has_header and not cur.info.has_header:
+        # Both ids derive from where each copy lies (resolve.go case d), and
+        # an earlier copy always lies elsewhere: comparing them says nothing.
+        # -registry checks the id of the knowledge base in its own place.
+        lines.append("previous: header id not compared, both knowledge bases are headerless "
+                     "and their ids derive from their paths")
+    elif prev.info.id != cur.info.id:
         changed = 1
         lines.append("previous: ID-CHANGED header %s -> %s" % (prev.info.id, cur.info.id))
     current = {}
@@ -1063,6 +1082,111 @@ def compare_previous(previous_path, current_path):
     return lines
 
 
+# --- The id registry: every id the knowledge base ever carried. ---
+#
+# A tab-separated file outside the knowledge base (kb-work/ids.tsv), written
+# only by scripts/kbwork.py and read here. One row per id and content, oldest
+# first; the last row of an id is its content now. Rows are never removed, so
+# an id that left the knowledge base stays known, and lmtutor's rule that an
+# id is never reused for something else (FORMAT.md, "Stability of ids") can
+# be checked across every earlier version, not just the last snapshot.
+
+REGISTRY_COLUMNS = ("kind", "id", "anchor", "recorded")
+REGISTRY_KINDS = ("header", "mc", "open")
+
+
+class RegistryError(Exception):
+    pass
+
+
+def read_registry(path):
+    """The rows of a registry file as (kind, id, anchor, recorded) tuples.
+    Raises RegistryError when it cannot be read or is malformed."""
+    try:
+        with open(path, "r", encoding="utf-8", newline="") as handle:
+            lines = handle.read().split("\n")
+    except (OSError, UnicodeDecodeError) as err:
+        raise RegistryError("cannot read %s (%s)" % (path, getattr(err, "strerror", None) or err))
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or tuple(lines[0].split("\t")) != REGISTRY_COLUMNS:
+        raise RegistryError("%s: the first line must be the column names %s"
+                            % (path, "\\t".join(REGISTRY_COLUMNS)))
+    rows = []
+    for number, line in enumerate(lines[1:], 2):
+        fields = tuple(line.split("\t"))
+        if len(fields) != len(REGISTRY_COLUMNS) or fields[0] not in REGISTRY_KINDS or fields[1] == "":
+            raise RegistryError("%s: line %d is not a row of %s" % (path, number, "\\t".join(REGISTRY_COLUMNS)))
+        rows.append(fields)
+    return rows
+
+
+def registry_entries(c):
+    """What the knowledge base carries now, as registry (kind, id, anchor)
+    triples: the header id first, then every question with its anchor."""
+    out = [("header", c.info.id, "")]
+    for ident, is_open, anchor in _signatures(c):
+        out.append(("open" if is_open else "mc", ident, _anchor_key(anchor)))
+    return out
+
+
+def registry_diff(rows, c):
+    """Compare a loaded knowledge base with the registry rows. Returns a
+    dict: "header" (old, new) when the header id differs from the last one
+    recorded, else None; "reused" the ids whose kind or anchor differs from
+    their last row; "new" the entries the registry lacks; "retired" the
+    recorded question ids the knowledge base no longer carries."""
+    last = {}
+    header = None
+    for kind, ident, anchor, _ in rows:
+        if kind == "header":
+            header = ident
+        else:
+            last[ident] = (kind, anchor)
+    out = {"header": None, "reused": [], "new": [], "retired": []}
+    current = set()
+    for entry in registry_entries(c):
+        kind, ident, anchor = entry
+        if kind == "header":
+            if header is None:
+                out["new"].append(entry)
+            elif header != ident:
+                out["header"] = (header, ident)
+            continue
+        current.add(ident)
+        known = last.get(ident)
+        if known is None:
+            out["new"].append(entry)
+        elif known != (kind, anchor):
+            out["reused"].append(ident)
+    out["retired"] = [ident for ident in last if ident not in current]
+    return out
+
+
+def compare_registry(registry_path, current_path):
+    """The -registry lines: ID-CHANGED for the header id and ID-REUSED for a
+    question id whose content differs from what the registry recorded for
+    it, retired ids included."""
+    cur = load(current_path, False)
+    if cur.errors:
+        return ["registry: skipped, the knowledge base must load without errors (current: %d errors)"
+                % len(cur.errors)]
+    try:
+        rows = read_registry(registry_path)
+    except RegistryError as err:
+        return ["registry: skipped, %s" % err]
+    diff = registry_diff(rows, cur)
+    lines = []
+    if diff["header"] is not None:
+        lines.append("registry: ID-CHANGED header %s -> %s" % diff["header"])
+    for ident in diff["reused"]:
+        lines.append("registry: ID-REUSED %s" % ident)
+    new_questions = [e for e in diff["new"] if e[0] != "header"]
+    lines.append("id-registry: %d changed, %d reused, %d new, %d retired"
+                 % (1 if diff["header"] else 0, len(diff["reused"]), len(new_questions), len(diff["retired"])))
+    return lines
+
+
 def _parse_bool(text):
     if text in ("1", "t", "T", "true", "TRUE", "True"):
         return True
@@ -1074,7 +1198,7 @@ def _parse_bool(text):
 def parse_args(args):
     """Go's flag package rules: flags before the path, one or two dashes,
     `-flag=value` allowed, `--` ends the flags. Returns None on wrong usage."""
-    opts = {"strict": False, "layout": False, "previous": None}
+    opts = {"strict": False, "layout": False, "previous": None, "registry": None}
     i = 0
     while i < len(args):
         arg = args[i]
@@ -1097,13 +1221,13 @@ def parse_args(args):
                 if parsed is None:
                     return None
                 opts[name] = parsed
-        elif name == "previous":
+        elif name in ("previous", "registry"):
             if value is None:
                 i += 1
                 if i >= len(args):
                     return None
                 value = args[i]
-            opts["previous"] = value
+            opts[name] = value
         else:
             return None  # includes -h and -help
         i += 1
@@ -1133,12 +1257,14 @@ def main(argv):
     out.extend("NOTICE: " + n for n in found)
     if opts["previous"] is not None:
         out.extend(compare_previous(opts["previous"], opts["path"]))
+    if opts["registry"] is not None:
+        out.extend(compare_registry(opts["registry"], opts["path"]))
     if not c.errors and opts["layout"]:
         info = c.info
         out.append("layout root: %s" % info.root)
         out.append("layout topics: %s" % os.path.relpath(info.topics_dir, info.root))
         out.append("layout header: %s" % ("yes" if info.has_header else "no"))
-    passed = not c.errors and not c.warnings and not found
+    passed = not c.errors and not c.warnings
     out.append("verdict: %s" % ("pass" if passed else "fail"))
     # UTF-8 whatever the locale says; a file name that is not UTF-8 is
     # written back as the bytes it came from.

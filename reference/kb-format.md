@@ -188,7 +188,7 @@ A symbolic link in the topics directory is read as a file; a link to a directory
 
 Everything in the root ships with the knowledge base when it is copied or packaged. Work files (evidence, notes, copies of sources, snapshots) belong outside it.
 
-`kbcheck.py` reports the likely slips among these as notices, which lmtutor does not: a non-lowercase `.json` name and a hidden `.json` name in the topics directory, a subdirectory of the topics directory that holds `.json` files, and any root entry other than `collection.json`, the topics directory, `eval/` and `.DS_Store`.
+`kbcheck.py` reports the likely slips among these as notices, which lmtutor does not: a non-lowercase `.json` name and a hidden `.json` name in the topics directory, a subdirectory of the topics directory that holds `.json` files, and any root entry other than `collection.json`, the topics directory, `eval/`, `.DS_Store` and the `._` companions macOS writes on foreign volumes (lmtutor names those as expected and skips them). A notice is advice: a root entry can be a file the owner keeps there on purpose, such as a `LICENSE`, so notices do not fail the verdict.
 
 ## Canonical form (recommended)
 
@@ -271,14 +271,15 @@ Invented content:
 
 ## Checking
 
-`python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py" [-strict] [-layout] [-previous <dir>] <path>` prints, one item per line:
+`python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py" [-strict] [-layout] [-previous <dir>] [-registry <file>] <path>` prints, one item per line:
 
 1. `WARNING: <finding>` lines, then `ERROR: <finding>` lines. Each finding starts with its place: file, concept, question.
 2. `knowledge base "<id>": <n> topics, <n> concepts, <n> questions, <n> open questions`. Topics counts unique topic ids; concepts and questions count every object read.
 3. `errors: <n>, warnings: <n>`
 4. `notices: <n>`, then one `NOTICE: <finding>` line each.
-5. With `-previous <dir>`: `previous: ID-CHANGED header <old> -> <new>`, `previous: ID-REMOVED <id>` and `previous: ID-REUSED <id>` lines, then `id-stability: <n> changed, <n> reused, <n> removed`. When either knowledge base has errors, one `previous: skipped ...` line instead.
+5. With `-previous <dir>`: `previous: ID-CHANGED header <old> -> <new>`, `previous: ID-REMOVED <id>` and `previous: ID-REUSED <id>` lines, then `id-stability: <n> changed, <n> reused, <n> removed`. When either knowledge base has errors, one `previous: skipped ...` line instead. When both are headerless, their ids derive from two different paths and say nothing: a `previous: header id not compared, ...` line replaces the header comparison.
+   With `-registry <file>` (the id registry `kb-work/ids.tsv`, written by `scripts/kbwork.py register`): `registry: ID-CHANGED header <old> -> <new>` when the header id differs from the last one recorded, `registry: ID-REUSED <id>` for each question id whose kind or anchor differs from what the registry last recorded for it, retired ids included, then `id-registry: <n> changed, <n> reused, <n> new, <n> retired`. When the knowledge base has errors or the registry cannot be read, one `registry: skipped ...` line instead.
 6. With `-layout` and no errors: `layout root: <absolute root>`, `layout topics: <topics directory relative to root>` (`.` when headerless), `layout header: yes|no`.
-7. Last: `verdict: pass` when errors, warnings and notices are all 0, else `verdict: fail`.
+7. Last: `verdict: pass` when errors and warnings are both 0, else `verdict: fail`. Notices and the id lines do not change it; the skills check those lines themselves.
 
-Lines 1 to 3 and 6 are the lines `lmtutor check` prints, in the same order and with the same counts; finding texts are English paraphrases of lmtutor's German ones. Exit status: 0 without errors, 1 with errors, 2 for wrong usage. Notices and the `-previous` comparison never change the exit status.
+Lines 1 to 3 and 6 are the lines `lmtutor check` prints, in the same order and with the same counts; finding texts are English paraphrases of lmtutor's German ones. Exit status: 0 without errors, 1 with errors, 2 for wrong usage. Notices, `-previous` and `-registry` never change the exit status.
