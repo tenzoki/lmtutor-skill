@@ -2,7 +2,7 @@
 name: update-kb
 description: Change an existing lmtutor knowledge base in ./kb (add sources or concepts, edit wording, fix checker findings, restructure topics, change header fields or editorial rules, remove content) while keeping learner progress intact. Snapshots ./kb first, never changes an id on its own initiative, and does not report success until the bundled validator passes and its id-stability comparison against the snapshot is clean. Use when the user wants to extend, correct or repair an lmtutor knowledge base.
 argument-hint: "<what to change, e.g. \"add sources X\", \"fix findings\", \"rewrite questions of concept Y\">"
-allowed-tools: [Read, Write, Edit, Glob, Grep, WebFetch, "Bash(python3:*)", "Bash(command -v lmtutor)", "Bash(command -v pandoc)", "Bash(lmtutor check:*)", "Bash(date:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(pwd)", "Bash(cp -R:*)", "Bash(diff -r:*)", "Bash(textutil:*)", "Bash(pandoc:*)"]
+allowed-tools: [Read, Write, Edit, Glob, Grep, WebFetch, "Bash(python3:*)", "Bash(command -v lmtutor)", "Bash(command -v pandoc)", "Bash(lmtutor check:*)", "Bash(date:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(pwd)", "Bash(diff -r:*)", "Bash(textutil:*)", "Bash(pandoc:*)"]
 ---
 
 # /lmtutor:update-kb
@@ -29,13 +29,13 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/kbcheck.py" -strict "<cwd>/kb"
 
 ## 2. Snapshot
 
+Get the stamp with `date +%y%m%d-%H%M`, then copy with this one command, the stamp written out literally (no shell variables):
+
 ```
-date +%y%m%d-%H%M
-mkdir -p "<cwd>/kb-work/snapshots/<stamp>"
-cp -R "<cwd>/kb" "<cwd>/kb-work/snapshots/<stamp>/kb"
+python3 -I -c "import shutil, sys; shutil.copytree(sys.argv[1], sys.argv[2])" "<cwd>/kb" "<cwd>/kb-work/snapshots/<stamp>/kb"
 ```
 
-Confirm with `diff -r "<cwd>/kb" "<cwd>/kb-work/snapshots/<stamp>/kb"` that it prints nothing. Never edit the snapshot. `<snapshot>` below means `<cwd>/kb-work/snapshots/<stamp>/kb`.
+It creates the missing folders and fails if the target exists, so a snapshot is never overwritten; if it fails for that reason, wait a minute and take a new stamp. Do not use `cp` or `ditto` instead: Claude Code asks for approval on a `cp` with flags, so it cannot run unattended. Never write the snapshot file by file. Confirm with `diff -r "<cwd>/kb" "<cwd>/kb-work/snapshots/<stamp>/kb"` that it prints nothing. Never edit the snapshot. `<snapshot>` below means `<cwd>/kb-work/snapshots/<stamp>/kb`.
 
 ## 3. Read the references
 
